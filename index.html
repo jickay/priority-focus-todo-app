@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Today's Focus Todo List</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        /* Base styles to ensure clean layout */
+        body { margin: 0; font-family: 'Inter', system-ui, sans-serif; }
+        
+        /* Custom scrollbar for a cleaner look */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+
+    <!-- Tailwind Custom Classes Extracted from Inline HTML -->
+    <style type="text/tailwindcss">
+        @layer components {
+            /* Buttons */
+            .btn-icon {
+                @apply p-1.5 rounded-lg transition-colors disabled:opacity-40 flex items-center justify-center shrink-0;
+            }
+            .btn-action {
+                @apply btn-icon hover:bg-black/5 text-slate-400 hover:text-slate-600;
+            }
+            .btn-danger {
+                @apply btn-icon hover:bg-rose-100 text-rose-600;
+            }
+            .btn-primary {
+                @apply px-4 py-2 bg-slate-800 text-white rounded-lg font-medium text-sm hover:bg-slate-700 transition-colors shadow-sm flex items-center justify-center gap-1.5 border border-slate-600 disabled:opacity-40 disabled:cursor-not-allowed;
+            }
+            .btn-secondary {
+                @apply px-4 py-2 bg-slate-100 text-slate-600 rounded-lg font-medium text-sm hover:bg-slate-200 transition-colors;
+            }
+            .btn-size {
+                @apply p-1 flex items-center justify-center text-xs font-bold rounded-md bg-white border border-slate-300 text-slate-600 hover:bg-slate-800 hover:text-white hover:border-slate-800 disabled:opacity-40 disabled:hover:bg-white disabled:hover:text-slate-600 disabled:hover:border-slate-300 transition-colors shadow-sm;
+            }
+
+            /* Inputs */
+            .input-field {
+                @apply w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-400 outline-none bg-white transition-shadow text-sm;
+            }
+
+            /* Cards & Layout */
+            .task-card {
+                @apply group relative flex items-stretch mb-2 rounded-xl border-2 transition-all overflow-hidden shadow-sm;
+            }
+            .bucket-card {
+                @apply bg-white flex flex-col rounded-lg shadow-sm border-2 transition-colors duration-200 h-[450px] overflow-hidden;
+            }
+
+            /* Tabs */
+            .tab-btn {
+                @apply pb-3 text-sm font-semibold transition-colors border-b-2 flex items-center gap-2;
+            }
+            .tab-btn-active {
+                @apply text-white border-white;
+            }
+            .tab-btn-inactive {
+                @apply text-slate-400 border-transparent hover:text-slate-300;
+            }
+
+            /* Badges */
+            .badge {
+                @apply text-xs font-bold px-2 py-0.5 rounded-md shadow-sm;
+            }
+
+            /* --- CONDITIONAL STATES --- */
+            
+            /* Task Card States */
+            .task-card-grabbable { @apply cursor-grab active:cursor-grabbing; }
+            .task-card-drag-target { @apply border-blue-500 mt-6; }
+            .task-card-drag-none { @apply border-transparent; }
+            .task-card-critical { @apply animate-pulse ring-2 ring-rose-400 ring-offset-2; }
+            .task-card-important { @apply border-amber-400 shadow-md; }
+            .task-card-default { @apply border-slate-200; }
+            .task-card-finished { @apply opacity-70 grayscale; }
+
+            .task-title { @apply font-semibold truncate; }
+            .task-title-finished { @apply line-through; }
+
+            /* Action Button States */
+            .btn-check-finished { @apply shrink-0 transition-colors text-emerald-500; }
+            .btn-check-pending { @apply shrink-0 transition-colors text-slate-400 hover:text-emerald-500; }
+            
+            .btn-alert-amber-active { @apply btn-icon bg-amber-100 text-amber-600; }
+            .btn-alert-amber-inactive { @apply btn-action text-amber-600/50 hover:text-amber-600; }
+            
+            .btn-alert-rose-active { @apply btn-icon bg-rose-100 text-rose-600; }
+            .btn-alert-rose-inactive { @apply btn-action text-rose-600/50 hover:text-rose-600; }
+
+            /* Drop Zones */
+            .drop-zone { @apply flex-1 overflow-y-auto p-4 transition-colors duration-200; }
+            .drop-zone-active { @apply bg-blue-50; }
+            .drop-zone-inactive { @apply bg-transparent; }
+
+            /* Bucket Cards */
+            .bucket-card-drag-target { @apply border-blue-400 shadow-md scale-[1.02]; }
+            .bucket-card-default { @apply border-slate-200; }
+
+            /* Color Picker */
+            .color-btn { @apply w-8 h-8 rounded-full border-2 transition-transform; }
+            .color-btn-selected { @apply scale-125 border-slate-800; }
+            .color-btn-unselected { @apply border-transparent hover:scale-110; }
+
+            /* Capacity Segments */
+            .cap-segment { @apply h-full transition-all duration-500 ease-out border-r border-white; }
+            .cap-segment-finished { @apply opacity-40 grayscale; }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useMemo } from 'https://esm.sh/react@18.2.0';
+        import { createRoot } from 'https://esm.sh/react-dom@18.2.0/client';
+        import { 
+          GripVertical, Plus, AlertTriangle, AlertCircle, 
+          ArrowRight, ArrowLeft, ArrowUp, ArrowDown, 
+          Check, X, Trash2, Edit2, CheckCircle2, Circle
+        } from 'https://esm.sh/lucide-react@0.292.0';
+
+        // --- Constants & Config ---
+        const SIZES = [
+          { id: 'Mini', weight: 1, label: 'XS' },
+          { id: 'Small', weight: 2, label: 'S' },
+          { id: 'Med', weight: 3, label: 'M' },
+          { id: 'Large', weight: 4, label: 'L' },
+          { id: 'Giant', weight: 5, label: 'XL' }
+        ];
+
+        const PRIORITIES = {
+          NORMAL: 'normal',
+          IMPORTANT: 'important',
+          CRITICAL: 'critical'
+        };
+
+        const BUCKET_HUES = [
+          { name: 'Red', value: 0 },
+          { name: 'Orange', value: 30 },
+          { name: 'Yellow', value: 45 },
+          { name: 'Green', value: 140 },
+          { name: 'Teal', value: 180 },
+          { name: 'Blue', value: 210 },
+          { name: 'Purple', value: 270 },
+          { name: 'Pink', value: 330 }
+        ];
+
+        const MAX_BUCKETS = 6;
+
+        // --- Helper Functions ---
+        const generateId = () => Math.random().toString(36).substring(2, 9);
+        const getAnalogousHue = (hue) => (hue + 15) % 360;
+
+
+        // ==========================================
+        // EXTRACTED COMPONENTS
+        // ==========================================
+
+        const TaskCardActions = ({ item, index, todayItemsLength, isFinished, isImportant, isCritical, actions }) => (
+          <div className="flex flex-col opacity-100 pr-3 py-3 justify-between items-end">
+            <div className="flex flex-row">
+              {(item.isToday || item.isArchived) && (
+                <button onClick={() => actions.toggleCompletion(item.id)} className={isFinished ? 'btn-check-finished' : 'btn-check-pending'}>
+                  <CheckCircle2 size={32} />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-row">
+              {!item.isArchived && item.isToday && !isFinished && (
+                <>
+                  <button onClick={() => actions.moveOrder(item.id, 'up')} disabled={index === 0} className="btn-action"><ArrowUp size={14} /></button>
+                  <button onClick={() => actions.moveOrder(item.id, 'down')} disabled={index === todayItemsLength - 1} className="btn-action"><ArrowDown size={14} /></button>
+                  <button onClick={() => actions.moveToBucket(item.id)} className="btn-action"><ArrowRight size={14} /></button>
+                </>
+              )}
+              {!item.isArchived && !item.isToday && <button onClick={() => actions.moveToToday(item.id)} className="btn-action"><ArrowLeft size={14} /></button>}
+              <button onClick={() => actions.deleteItem(item.id)} className="btn-danger"><Trash2 size={14} /></button>
+            </div>
+          </div>
+        );
+
+        const TaskCard = ({ item, index, buckets, todayItemsLength, dragState, dragHandlers, actions }) => {
+          const isCritical = item.priority === PRIORITIES.CRITICAL && !item.isCompleted && !item.isArchived;
+          const isImportant = item.priority === PRIORITIES.IMPORTANT && !item.isCompleted && !item.isArchived;
+          const isFinished = item.isCompleted || item.isArchived;
+          const isDragTarget = dragState.overItemId === item.id;
+          const bucketName = buckets.find(b => b.id === item.bucketId)?.name || 'Unknown';
+
+          return (
+            <div 
+              draggable={!item.isArchived}
+              onDragStart={(e) => !item.isArchived && dragHandlers.onDragStart(e, item)}
+              onDragOver={(e) => {
+                if (item.isToday && !item.isArchived) { e.preventDefault(); dragHandlers.setDragOverItem(item.id); }
+              }}
+              onDragLeave={() => dragHandlers.setDragOverItem(null)}
+              onDrop={(e) => (item.isToday && !item.isArchived) && dragHandlers.onDropOnTodayItem(e, item.id)}
+              className={`group relative flex items-stretch mb-2 rounded-xl border-2 transition-all overflow-hidden shadow-sm
+                ${!item.isArchived ? 'task-card-grabbable' : ''}
+                ${isDragTarget ? 'task-card-drag-target' : 'task-card-drag-none'}
+                ${isCritical ? 'task-card-critical' : (isImportant ? 'task-card-important' : 'task-card-default')}
+                ${isFinished ? 'task-card-finished' : ''}
+              `}
+              style={isFinished ? {
+                backgroundColor: '#f8fafc', borderColor: '#e2e8f0', color: '#94a3b8', minHeight: `${Math.max(4, item.weight * 3)}rem`
+              } : {
+                backgroundColor: `hsl(${item.hue}, 80%, 98%)`,
+                borderColor: isCritical ? '#f43f5e' : (isImportant ? '#f59e0b' : `hsl(${item.hue}, 40%, 80%)`),
+                color: `hsl(${item.hue}, 90%, 15%)`, minHeight: `${Math.max(4, item.weight * 3)}rem`
+              }}
+            >
+              {/* Grab Handle */}
+              <div className="flex items-center justify-center w-10 shrink-0" style={isFinished ? { backgroundColor: '#cbd5e1', color: 'white' } : { backgroundColor: `hsl(${item.hue}, 70%, 50%)`, color: 'white' }}>
+                <GripVertical size={18} className="opacity-50" />
+              </div>
+              
+              {/* Content */}
+              <div className="flex-1 min-w-0 py-3 pl-3 pr-2 flex flex-col justify-between">
+                <div className="flex items-center gap-2">
+                  {isCritical && <AlertTriangle size={14} className="text-rose-600 shrink-0" />}
+                  {isImportant && <AlertCircle size={14} className="text-amber-600 shrink-0" />}
+                  <span className={`task-title ${isFinished ? 'task-title-finished' : ''}`}>{item.title}</span>
+                </div>
+                <div className="flex items-center gap-1 mt-1 opacity-75">
+                  {(item.isToday || item.isArchived) && (
+                    <span className="badge bg-black/5">{bucketName}</span>
+                  )}
+                  <span className="badge bg-black/5">{item.size}</span>
+                  {!isFinished && (
+                    <>
+                      <button onClick={() => actions.togglePriority(item.id, PRIORITIES.IMPORTANT)} className={isImportant ? 'btn-alert-amber-active' : 'btn-alert-amber-inactive'} title="Toggle Important"><AlertCircle size={21} /></button>
+                      <button onClick={() => actions.togglePriority(item.id, PRIORITIES.CRITICAL)} className={isCritical ? 'btn-alert-rose-active' : 'btn-alert-rose-inactive'} title="Toggle Critical"><AlertTriangle size={21} /></button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <TaskCardActions 
+                item={item} index={index} todayItemsLength={todayItemsLength}
+                isFinished={isFinished} isImportant={isImportant} isCritical={isCritical}
+                actions={actions}
+              />
+            </div>
+          );
+        };
+
+        const TaskInputArea = ({ bucketId, draftTitle, onDraftChange, onAddItem }) => (
+          <div className="p-2 border-b border-slate-200 bg-slate-50 shrink-0 z-10 shadow-sm">
+            <input 
+              type="text" placeholder="Add task..." 
+              value={draftTitle || ''} 
+              onChange={(e) => onDraftChange(bucketId, 'title', e.target.value)} 
+              className="input-field mb-2" 
+              onKeyDown={(e) => { if (e.key === 'Enter') onAddItem(bucketId, 'M'); }}
+            />
+            <div className="flex justify-between items-start">
+              <div className="flex gap-4 p-0">
+                {SIZES.map(s => (
+                  <button key={s.id} onClick={() => onAddItem(bucketId, s.id)} disabled={!draftTitle?.trim()} className="btn-size" title={`Add as ${s.label}`}>{s.id}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+
+        const BucketHeader = ({ bucket, itemCount, onDeleteBucket }) => (
+          <div className="p-2 flex justify-between items-center shrink-0 z-10" style={{ backgroundColor: `hsl(${bucket.hue}, 70%, 50%)`, color: '#ffffff' }}>
+            <div className="flex items-center gap-2">
+              <h3 className="font-bold text-lg drop-shadow-sm pl-1">{bucket.name}</h3>
+              <span className="badge bg-black/20 text-white">{itemCount}</span>
+            </div>
+            <button onClick={() => onDeleteBucket(bucket.id)} className="btn-icon hover:bg-black/20 text-white opacity-80 hover:opacity-100"><Trash2 size={16} /></button>
+          </div>
+        );
+
+        const BucketCard = ({ bucket, items, buckets, drafts, dragState, dragHandlers, actions, updateDraft, handleAddItem, handleDeleteBucket }) => {
+          const bucketItems = items.filter(i => i.bucketId === bucket.id && !i.isToday && !i.isArchived);
+          const isDragTarget = dragState.overBucketId === bucket.id;
+
+          return (
+            <div 
+              onDragOver={(e) => { e.preventDefault(); dragHandlers.setDragOverBucket(bucket.id); }} 
+              onDragLeave={() => dragHandlers.setDragOverBucket(null)} 
+              onDrop={(e) => dragHandlers.onDropOnBucket(e, bucket.id)} 
+              className={`bucket-card ${isDragTarget ? 'bucket-card-drag-target' : 'bucket-card-default'}`}
+            >
+              <BucketHeader bucket={bucket} itemCount={bucketItems.length} onDeleteBucket={handleDeleteBucket} />
+              <TaskInputArea bucketId={bucket.id} draftTitle={drafts[bucket.id]?.title} onDraftChange={updateDraft} onAddItem={handleAddItem} />
+              
+              <div className="p-4 flex-1 overflow-y-auto bg-slate-50/50">
+                {bucketItems.length === 0 ? (
+                  <p className="text-sm text-slate-400 text-center italic mt-4">Empty bucket.</p>
+                ) : (
+                  bucketItems.map((item) => (
+                    <TaskCard 
+                      key={item.id} item={item} index={-1} 
+                      buckets={buckets} todayItemsLength={0} 
+                      dragState={dragState} dragHandlers={dragHandlers} actions={actions} 
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+          );
+        };
+
+        const AddBucketForm = ({ newBucketName, setNewBucketName, newBucketHue, setNewBucketHue, handleAddBucket, setAddingBucket }) => (
+          <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 mb-6">
+            <h3 className="font-semibold text-slate-800 mb-3">Create New Bucket</h3>
+            <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+              <input type="text" placeholder="Bucket Name (e.g., Chores, Work)" value={newBucketName} onChange={(e) => setNewBucketName(e.target.value)} className="input-field flex-1" autoFocus/>
+              <div className="flex gap-2">
+                {BUCKET_HUES.map((color) => (
+                  <button key={color.name} onClick={() => setNewBucketHue(color.value)} className={`color-btn ${newBucketHue === color.value ? 'color-btn-selected' : 'color-btn-unselected'}`} style={{ backgroundColor: `hsl(${color.value}, 70%, 50%)` }} title={color.name} />
+                ))}
+              </div>
+              <div className="flex gap-2 w-full sm:w-auto">
+                <button onClick={handleAddBucket} className="btn-primary flex-1 sm:flex-none">Save</button>
+                <button onClick={() => setAddingBucket(false)} className="btn-secondary flex-1 sm:flex-none">Cancel</button>
+              </div>
+            </div>
+          </div>
+        );
+
+        const TodayHeader = ({ maxCapacity, currentWeight, todayItems, isEditingCapacity, setIsEditingCapacity, capacityInput, setCapacityInput, handleSaveCapacity }) => {
+          const capacityPercent = Math.min(100, (currentWeight / maxCapacity) * 100);
+          const dateString = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+          
+          return (
+            <div className="p-6 border-b border-slate-100 bg-slate-700">
+              <div className="flex justify-between items-center mb-4">
+                <h1 className="text-2xl font-bold text-slate-100 tracking-tight">{dateString}</h1>
+                {isEditingCapacity ? (
+                  <div className="flex items-center gap-2">
+                    <input type="number" value={capacityInput} onChange={(e) => setCapacityInput(e.target.value)} className="input-field w-16 px-2 py-1 text-center" autoFocus/>
+                    <button onClick={handleSaveCapacity} className="btn-icon text-emerald-600 hover:bg-emerald-50"><Check size={16}/></button>
+                    <button onClick={() => setIsEditingCapacity(false)} className="btn-icon text-rose-600 hover:bg-rose-50"><X size={16}/></button>
+                  </div>
+                ) : (
+                  <button onClick={() => { setIsEditingCapacity(true); setCapacityInput(maxCapacity); }} className="flex items-center gap-1.5 text-sm font-medium text-slate-300 hover:text-slate-800 transition-colors">
+                    <span>Max: {maxCapacity}</span><Edit2 size={14} />
+                  </button>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs font-semibold text-slate-300">
+                  <span>Capacity Used</span><span className={capacityPercent > 100 ? 'text-rose-600' : ''}>{currentWeight} / {maxCapacity}</span>
+                </div>
+                <div className="h-5 w-full bg-slate-200 rounded-md border-2 border-bg-slate-200 overflow-hidden flex">
+                  {todayItems.map(item => (
+                    <div key={`cap-${item.id}`} className={`cap-segment ${item.isCompleted ? 'cap-segment-finished' : ''}`} style={{ width: `${(item.weight / maxCapacity) * 100}%`, backgroundColor: `hsl(${item.hue}, 70%, 50%)` }} title={`${item.title} (${item.weight} W)`} />
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        const ArchiveView = ({ items, buckets, dragState, dragHandlers, actions }) => {
+          const archivedItems = items.filter(i => i.isArchived);
+          
+          return (
+            <div className="bg-slate-900 rounded-2xl p-6 border border-slate-700 min-h-full">
+              {archivedItems.length === 0 ? (
+                <div className="text-center text-slate-500 italic py-10 flex flex-col items-center gap-4">
+                  <CheckCircle2 size={48} className="opacity-20" /><p>No items in archive yet.<br/>Complete items in "Today" and archive them.</p>
+                </div>
+              ) : (
+                <div className="max-w-2xl mx-auto">
+                  {archivedItems.slice().reverse().map((item, index) => (
+                    <TaskCard 
+                      key={item.id} item={item} index={index} 
+                      buckets={buckets} todayItemsLength={0} 
+                      dragState={dragState} dragHandlers={dragHandlers} actions={actions} 
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        // ==========================================
+        // MAIN APP COMPONENT
+        // ==========================================
+
+        function App() {
+          // --- State with Local Storage Persistence ---
+          const [maxCapacity, setMaxCapacity] = useState(() => {
+            const saved = localStorage.getItem('todo_maxCapacity');
+            return saved !== null ? parseInt(saved, 10) : 10;
+          });
+          
+          const [buckets, setBuckets] = useState(() => {
+            const saved = localStorage.getItem('todo_buckets');
+            if (saved) return JSON.parse(saved);
+            return [
+              { id: 'b1', name: 'Chores', hue: 210 },
+              { id: 'b2', name: 'Health', hue: 140 }
+            ];
+          });
+          
+          const [items, setItems] = useState(() => {
+            const saved = localStorage.getItem('todo_items');
+            return saved ? JSON.parse(saved) : [];
+          });
+
+          // Save to local storage whenever state changes
+          useEffect(() => { localStorage.setItem('todo_maxCapacity', maxCapacity.toString()); }, [maxCapacity]);
+          useEffect(() => { localStorage.setItem('todo_buckets', JSON.stringify(buckets)); }, [buckets]);
+          useEffect(() => { localStorage.setItem('todo_items', JSON.stringify(items)); }, [items]);
+
+          // --- UI State ---
+          const [isEditingCapacity, setIsEditingCapacity] = useState(false);
+          const [capacityInput, setCapacityInput] = useState(maxCapacity);
+          const [errorMsg, setErrorMsg] = useState(null);
+          
+          const [addingBucket, setAddingBucket] = useState(false);
+          const [newBucketName, setNewBucketName] = useState('');
+          const [newBucketHue, setNewBucketHue] = useState(210);
+
+          const [drafts, setDrafts] = useState({});
+
+          const [dragOverToday, setDragOverToday] = useState(false);
+          const [dragOverBucket, setDragOverBucket] = useState(null);
+          const [dragOverItem, setDragOverItem] = useState(null);
+
+          const [rightTab, setRightTab] = useState('buckets'); 
+
+          // --- Derived State ---
+          const todayItems = useMemo(() => {
+            return items.filter(i => i.isToday).sort((a, b) => a.orderToday - b.orderToday);
+          }, [items]);
+
+          const currentWeight = useMemo(() => {
+            return todayItems.reduce((sum, item) => sum + item.weight, 0);
+          }, [todayItems]);
+
+          const showError = (msg) => {
+            setErrorMsg(msg);
+            setTimeout(() => setErrorMsg(null), 3000);
+          };
+
+          const updateDraft = (bucketId, field, value) => {
+            setDrafts(prev => ({
+              ...prev,
+              [bucketId]: { ...(prev[bucketId] || { title: '', priority: PRIORITIES.NORMAL }), [field]: value }
+            }));
+          };
+
+          const handleSaveCapacity = () => {
+            const val = parseInt(capacityInput);
+            if (!isNaN(val) && val > 0) {
+              if (val < currentWeight) {
+                showError("New capacity is lower than current weight!");
+              } else {
+                setMaxCapacity(val);
+                setIsEditingCapacity(false);
+              }
+            }
+          };
+
+          const handleAddBucket = () => {
+            if (newBucketName.trim() === '') return;
+            if (buckets.length >= MAX_BUCKETS) {
+              showError(`Maximum of ${MAX_BUCKETS} buckets allowed.`);
+              return;
+            }
+            setBuckets([...buckets, { id: generateId(), name: newBucketName.trim(), hue: newBucketHue }]);
+            setAddingBucket(false);
+            setNewBucketName('');
+          };
+
+          const handleDeleteBucket = (bucketId) => {
+            setBuckets(buckets.filter(b => b.id !== bucketId));
+            setItems(items.filter(i => i.bucketId !== bucketId));
+          };
+
+          const handleAddItem = (bucketId, sizeId = 'M') => {
+            const draft = drafts[bucketId] || { title: '', priority: PRIORITIES.NORMAL };
+            if (!draft.title.trim()) return;
+
+            const sizeDef = SIZES.find(s => s.id === sizeId);
+            const bucket = buckets.find(b => b.id === bucketId);
+            
+            const newItem = {
+              id: generateId(),
+              title: draft.title.trim(),
+              bucketId: bucket.id,
+              size: sizeDef.id,
+              weight: sizeDef.weight,
+              priority: draft.priority || PRIORITIES.NORMAL,
+              hue: bucket.hue,
+              isToday: false,
+              orderToday: 0,
+              isCompleted: false,
+              isArchived: false
+            };
+
+            setItems([...items, newItem]);
+            setDrafts(prev => ({ ...prev, [bucketId]: { title: '', priority: PRIORITIES.NORMAL } }));
+          };
+
+          // --- Centralized Handlers Objects ---
+          const actions = {
+            deleteItem: (itemId) => setItems(items.filter(i => i.id !== itemId)),
+            togglePriority: (itemId, priority) => setItems(prev => prev.map(item => item.id === itemId ? { ...item, priority: item.priority === priority ? PRIORITIES.NORMAL : priority } : item)),
+            toggleCompletion: (itemId) => setItems(prev => prev.map(item => item.id === itemId ? { ...item, isCompleted: !item.isCompleted } : item)),
+            moveOrder: (itemId, direction) => {
+              setItems(prev => {
+                let nextItems = [...prev];
+                const todayArr = nextItems.filter(i => i.isToday).sort((a, b) => a.orderToday - b.orderToday);
+                const idx = todayArr.findIndex(i => i.id === itemId);
+                
+                if (direction === 'up' && idx > 0) {
+                  const temp = todayArr[idx].orderToday;
+                  todayArr[idx].orderToday = todayArr[idx - 1].orderToday;
+                  todayArr[idx - 1].orderToday = temp;
+                } else if (direction === 'down' && idx < todayArr.length - 1) {
+                  const temp = todayArr[idx].orderToday;
+                  todayArr[idx].orderToday = todayArr[idx + 1].orderToday;
+                  todayArr[idx + 1].orderToday = temp;
+                }
+                return nextItems;
+              });
+            },
+            moveToBucket: (itemId, targetBucketId = null) => {
+              setItems(prev => {
+                let nextItems = [...prev];
+                const item = nextItems.find(i => i.id === itemId);
+                item.isToday = false;
+                item.isCompleted = false;
+                if (targetBucketId) {
+                  item.bucketId = targetBucketId;
+                  const bucket = buckets.find(b => b.id === targetBucketId);
+                  item.hue = getAnalogousHue(bucket.hue);
+                }
+                return nextItems;
+              });
+            },
+            moveToToday: (itemId, targetItemId = null) => {
+              setItems(prev => {
+                const itemToMove = prev.find(i => i.id === itemId);
+                if (!itemToMove.isToday && currentWeight + itemToMove.weight > maxCapacity) {
+                  showError(`Cannot move "${itemToMove.title}". Exceeds daily capacity!`);
+                  return prev;
+                }
+
+                let nextItems = [...prev];
+                const dItem = nextItems.find(i => i.id === itemId);
+                dItem.isToday = true;
+                dItem.isArchived = false;
+
+                if (targetItemId && targetItemId !== itemId) {
+                  const tItem = nextItems.find(i => i.id === targetItemId);
+                  dItem.orderToday = tItem.orderToday - 0.5;
+                } else if (!itemToMove.isToday) {
+                  const maxOrder = Math.max(0, ...nextItems.filter(i => i.isToday).map(i => i.orderToday));
+                  dItem.orderToday = maxOrder + 1;
+                }
+
+                const todayOnly = nextItems.filter(i => i.isToday).sort((a, b) => a.orderToday - b.orderToday);
+                todayOnly.forEach((item, idx) => item.orderToday = idx);
+
+                return nextItems;
+              });
+            }
+          };
+
+          const handleArchiveCompleted = () => {
+            setItems(prev => prev.map(item => (item.isToday && item.isCompleted) ? { ...item, isToday: false, isArchived: true } : item));
+          };
+
+          const dragHandlers = {
+            onDragStart: (e, item) => { e.dataTransfer.setData('application/json', JSON.stringify(item)); e.dataTransfer.effectAllowed = 'move'; },
+            setDragOverItem,
+            setDragOverBucket,
+            onDropOnTodayItem: (e, targetItemId) => {
+              e.preventDefault(); e.stopPropagation();
+              setDragOverItem(null); setDragOverToday(false);
+              try { actions.moveToToday(JSON.parse(e.dataTransfer.getData('application/json')).id, targetItemId); } catch (err) {}
+            },
+            onDropOnBucket: (e, bucketId) => {
+              e.preventDefault(); setDragOverBucket(null);
+              try { actions.moveToBucket(JSON.parse(e.dataTransfer.getData('application/json')).id, bucketId); } catch (err) {}
+            }
+          };
+
+          const handleDropOnToday = (e) => {
+            e.preventDefault();
+            setDragOverToday(false);
+            try { actions.moveToToday(JSON.parse(e.dataTransfer.getData('application/json')).id); } catch (err) {}
+          };
+
+          const dragState = { overItemId: dragOverItem, overBucketId: dragOverBucket };
+
+          return (
+            <div className="flex flex-col lg:flex-row h-screen bg-slate-100 font-sans">
+              {errorMsg && (
+                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-rose-600 text-white px-6 py-3 rounded-full shadow-lg font-medium flex items-center gap-2">
+                  <AlertTriangle size={18} /> {errorMsg}
+                </div>
+              )}
+
+              {/* Left Panel - Today's Focus */}
+              <div className="w-full lg:w-1/3 flex flex-col border-r border-slate-200 bg-white h-[100vh] lg:h-full z-10 shrink-0 shadow-xl">
+                
+                <TodayHeader 
+                  maxCapacity={maxCapacity} currentWeight={currentWeight} todayItems={todayItems}
+                  isEditingCapacity={isEditingCapacity} setIsEditingCapacity={setIsEditingCapacity}
+                  capacityInput={capacityInput} setCapacityInput={setCapacityInput} handleSaveCapacity={handleSaveCapacity}
+                />
+
+                {/* Items List (Drop Zone) */}
+                <div className={`drop-zone ${dragOverToday ? 'drop-zone-active' : 'drop-zone-inactive'}`} onDragOver={(e) => { e.preventDefault(); setDragOverToday(true); }} onDragLeave={() => setDragOverToday(false)} onDrop={handleDropOnToday}>
+                  {todayItems.length === 0 ? (
+                    <div className="h-full flex flex-col items-center justify-center text-slate-400 opacity-60 pointer-events-none p-6 text-center">
+                      <ArrowLeft size={48} className="mb-4 lg:block hidden" /><ArrowUp size={48} className="mb-4 lg:hidden block" />
+                      <p className="font-medium">Drag items here or use the buttons to build today's plan.</p>
+                    </div>
+                  ) : todayItems.map((item, index) => (
+                    <TaskCard 
+                      key={item.id} item={item} index={index} 
+                      buckets={buckets} todayItemsLength={todayItems.length} 
+                      dragState={dragState} dragHandlers={dragHandlers} actions={actions} 
+                    />
+                  ))}
+                </div>
+
+                {/* Archive Button Area */}
+                <div className="p-4 bg-white border-t border-slate-200 shrink-0 z-10">
+                  <button onClick={handleArchiveCompleted} disabled={!todayItems.some(item => item.isCompleted)} className="btn-primary w-full py-3 text-base rounded-xl">
+                    <CheckCircle2 size={18} /> Start New Day
+                  </button>
+                </div>
+              </div>
+
+              {/* Right panel - Buckets & Archive */}
+              <div className="w-full lg:w-2/3 flex flex-col bg-slate-800 h-[100vh] lg:h-full">
+                {/* Tabs Header */}
+                <div className="p-6 pb-0 flex flex-col shrink-0 justify-between">
+                  <div className="flex flex-row justify-between border-b border-slate-600">
+                    <div className="flex gap-6 mt-2">
+                      <button onClick={() => setRightTab('buckets')} className={`tab-btn ${rightTab === 'buckets' ? 'tab-btn-active' : 'tab-btn-inactive'}`}>Buckets</button>
+                      <button onClick={() => setRightTab('archive')} className={`tab-btn ${rightTab === 'archive' ? 'tab-btn-active' : 'tab-btn-inactive'}`}>
+                        Archive
+                        {items.filter(i => i.isArchived).length > 0 && <span className="bg-slate-600 text-white text-xs px-2 py-0.5 rounded-full">{items.filter(i => i.isArchived).length}</span>}
+                      </button>
+                    </div>
+                    <div className="flex pt-2 justify-between items-start mb-4">
+                      {rightTab === 'buckets' && buckets.length < MAX_BUCKETS && !addingBucket && (
+                        <button onClick={() => setAddingBucket(true)} className="btn-primary py-2 px-4 !rounded-lg border-none bg-slate-700 hover:bg-slate-600">
+                          <Plus size={16} /> Add Bucket
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Panel Content */}
+                <div className="flex-1 overflow-y-auto p-6">
+                  {rightTab === 'buckets' ? (
+                    <>
+                      {addingBucket && (
+                        <AddBucketForm 
+                          newBucketName={newBucketName} setNewBucketName={setNewBucketName}
+                          newBucketHue={newBucketHue} setNewBucketHue={setNewBucketHue}
+                          handleAddBucket={handleAddBucket} setAddingBucket={setAddingBucket}
+                        />
+                      )}
+
+                      {/* Buckets Grid */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                        {buckets.map(bucket => (
+                          <BucketCard 
+                            key={bucket.id} bucket={bucket} items={items} buckets={buckets} drafts={drafts} 
+                            dragState={dragState} dragHandlers={dragHandlers} actions={actions}
+                            updateDraft={updateDraft} handleAddItem={handleAddItem} handleDeleteBucket={handleDeleteBucket}
+                          />
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <ArchiveView items={items} buckets={buckets} dragState={dragState} dragHandlers={dragHandlers} actions={actions} />
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
