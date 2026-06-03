@@ -27,7 +27,10 @@
                 @apply p-1.5 rounded-lg transition-colors disabled:opacity-40 flex items-center justify-center shrink-0;
             }
             .btn-action {
-                @apply btn-icon hover:bg-black/5 text-slate-400 hover:text-slate-600;
+                @apply btn-icon hover:bg-black/5 text-slate-600 hover:text-slate-400;
+            }
+            .btn-action-dark {
+                @apply btn-icon hover:bg-black/5 text-white hover:text-slate-200;
             }
             .btn-danger {
                 @apply btn-icon hover:bg-rose-100 text-rose-600;
@@ -39,7 +42,7 @@
                 @apply px-4 py-2 bg-slate-100 text-slate-600 rounded-lg font-medium text-sm hover:bg-slate-200 transition-colors;
             }
             .btn-size {
-                @apply p-1 flex items-center justify-center text-xs font-bold rounded-md bg-white border border-slate-300 text-slate-600 hover:bg-slate-800 hover:text-white hover:border-slate-800 disabled:opacity-40 disabled:hover:bg-white disabled:hover:text-slate-600 disabled:hover:border-slate-300 transition-colors shadow-sm;
+                @apply px-2 py-1 flex items-center justify-center text-xs font-bold rounded-md bg-white border border-slate-300 text-slate-600 hover:bg-slate-800 hover:text-white hover:border-slate-800 disabled:opacity-40 disabled:hover:bg-white disabled:hover:text-slate-600 disabled:hover:border-slate-300 transition-colors shadow-sm;
             }
 
             /* Inputs */
@@ -52,7 +55,7 @@
                 @apply group relative flex items-stretch mb-2 rounded-xl border-2 transition-all overflow-hidden shadow-sm;
             }
             .bucket-card {
-                @apply bg-white flex flex-col rounded-lg shadow-sm border-2 transition-colors duration-200 h-[450px] overflow-hidden;
+                @apply bg-white flex flex-col rounded-lg shadow-sm border-2 transition-colors duration-200 max-h-[450px] overflow-hidden;
             }
 
             /* Tabs */
@@ -105,7 +108,7 @@
             .bucket-card-default { @apply border-slate-200; }
 
             /* Color Picker */
-            .color-btn { @apply w-8 h-8 rounded-full border-2 transition-transform; }
+            .color-btn { @apply w-6 h-6 rounded-full border-2 transition-transform; }
             .color-btn-selected { @apply scale-125 border-slate-800; }
             .color-btn-unselected { @apply border-transparent hover:scale-110; }
 
@@ -123,8 +126,8 @@
         import { createRoot } from 'https://esm.sh/react-dom@18.2.0/client';
         import { 
           GripVertical, Plus, AlertTriangle, AlertCircle, 
-          ArrowRight, ArrowLeft, ArrowUp, ArrowDown, 
-          Check, X, Trash2, Edit2, CheckCircle2, Circle
+          ArrowRight, ArrowLeft, ArrowUp, ArrowDown, Undo2, Redo2,
+          Check, X, Trash2, Edit2, CheckCircle2, Circle, Sunrise,
         } from 'https://esm.sh/lucide-react@0.292.0';
 
         // --- Constants & Config ---
@@ -133,7 +136,7 @@
           { id: 'Small', weight: 2, label: 'S' },
           { id: 'Med', weight: 3, label: 'M' },
           { id: 'Large', weight: 4, label: 'L' },
-          { id: 'Giant', weight: 5, label: 'XL' }
+          { id: 'Mega', weight: 5, label: 'XL' }
         ];
 
         const PRIORITIES = {
@@ -177,13 +180,21 @@
             <div className="flex flex-row">
               {!item.isArchived && item.isToday && !isFinished && (
                 <>
-                  <button onClick={() => actions.moveOrder(item.id, 'up')} disabled={index === 0} className="btn-action"><ArrowUp size={14} /></button>
-                  <button onClick={() => actions.moveOrder(item.id, 'down')} disabled={index === todayItemsLength - 1} className="btn-action"><ArrowDown size={14} /></button>
-                  <button onClick={() => actions.moveToBucket(item.id)} className="btn-action"><ArrowRight size={14} /></button>
+                  <button onClick={() => actions.moveToBucket(item.id)} className="btn-action">
+                    <Redo2 size={14} />
+                  </button>
                 </>
               )}
-              {!item.isArchived && !item.isToday && <button onClick={() => actions.moveToToday(item.id)} className="btn-action"><ArrowLeft size={14} /></button>}
-              <button onClick={() => actions.deleteItem(item.id)} className="btn-danger"><Trash2 size={14} /></button>
+              {!item.isArchived && !item.isToday && (
+                <>
+                  <button onClick={() => actions.moveToToday(item.id)} className="btn-action">
+                    <Undo2 size={14} />
+                  </button>
+                  <button onClick={() => actions.deleteItem(item.id)} className="btn-danger">
+                    <Trash2 size={14} />
+                  </button>
+                </>
+              )}
             </div>
           </div>
         );
@@ -219,8 +230,9 @@
               }}
             >
               {/* Grab Handle */}
-              <div className="flex items-center justify-center w-10 shrink-0" style={isFinished ? { backgroundColor: '#cbd5e1', color: 'white' } : { backgroundColor: `hsl(${item.hue}, 70%, 50%)`, color: 'white' }}>
-                <GripVertical size={18} className="opacity-50" />
+              <div className="flex flex-col gap-5 items-center justify-center w-10 shrink-0" style={isFinished ? { backgroundColor: '#cbd5e1', color: 'white' } : { backgroundColor: `hsl(${item.hue}, 70%, 50%)`, color: 'white' }}>
+                <button onClick={() => actions.moveOrder(item.id, 'up')} disabled={index === 0} className="btn-action-dark"><ArrowUp size={21} /></button>
+                <button onClick={() => actions.moveOrder(item.id, 'down')} disabled={index === todayItemsLength - 1} className="btn-action-dark"><ArrowDown size={21} /></button>              
               </div>
               
               {/* Content */}
@@ -262,12 +274,10 @@
               className="input-field mb-2" 
               onKeyDown={(e) => { if (e.key === 'Enter') onAddItem(bucketId, 'M'); }}
             />
-            <div className="flex justify-between items-start">
-              <div className="flex gap-4 p-0">
+            <div className="flex gap-2 justify-between">
                 {SIZES.map(s => (
                   <button key={s.id} onClick={() => onAddItem(bucketId, s.id)} disabled={!draftTitle?.trim()} className="btn-size" title={`Add as ${s.label}`}>{s.id}</button>
                 ))}
-              </div>
             </div>
           </div>
         );
@@ -298,7 +308,7 @@
               
               <div className="p-4 flex-1 overflow-y-auto bg-slate-50/50">
                 {bucketItems.length === 0 ? (
-                  <p className="text-sm text-slate-400 text-center italic mt-4">Empty bucket.</p>
+                  <p className="text-sm text-slate-400 text-center italic">Empty bucket.</p>
                 ) : (
                   bucketItems.map((item) => (
                     <TaskCard 
@@ -316,9 +326,9 @@
         const AddBucketForm = ({ newBucketName, setNewBucketName, newBucketHue, setNewBucketHue, handleAddBucket, setAddingBucket }) => (
           <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 mb-6">
             <h3 className="font-semibold text-slate-800 mb-3">Create New Bucket</h3>
-            <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+            <div className="flex flex-col sm:flex-row gap-4 sm:items-center">
               <input type="text" placeholder="Bucket Name (e.g., Chores, Work)" value={newBucketName} onChange={(e) => setNewBucketName(e.target.value)} className="input-field flex-1" autoFocus/>
-              <div className="flex gap-2">
+              <div className="flex gap-2 items-center justify-between">
                 {BUCKET_HUES.map((color) => (
                   <button key={color.name} onClick={() => setNewBucketHue(color.value)} className={`color-btn ${newBucketHue === color.value ? 'color-btn-selected' : 'color-btn-unselected'}`} style={{ backgroundColor: `hsl(${color.value}, 70%, 50%)` }} title={color.name} />
                 ))}
@@ -336,7 +346,7 @@
           const dateString = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
           
           return (
-            <div className="p-6 border-b border-slate-100 bg-slate-700">
+            <div className="p-4 border-b border-slate-100 bg-slate-700">
               <div className="flex justify-between items-center mb-4">
                 <h1 className="text-2xl font-bold text-slate-100 tracking-tight">{dateString}</h1>
                 {isEditingCapacity ? (
@@ -639,7 +649,7 @@
                 {/* Archive Button Area */}
                 <div className="p-4 bg-white border-t border-slate-200 shrink-0 z-10">
                   <button onClick={handleArchiveCompleted} disabled={!todayItems.some(item => item.isCompleted)} className="btn-primary w-full py-3 text-base rounded-xl">
-                    <CheckCircle2 size={18} /> Start New Day
+                    <Sunrise size={18} /> Start New Day
                   </button>
                 </div>
               </div>
