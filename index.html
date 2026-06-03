@@ -127,7 +127,8 @@
         import { 
           GripVertical, Plus, AlertTriangle, AlertCircle, 
           ArrowRight, ArrowLeft, ArrowUp, ArrowDown, Undo2, Redo2,
-          Check, X, Trash2, Edit2, CheckCircle2, Circle, Sunrise,
+          Check, X, Trash2, Edit2, CheckCircle2, Circle, Sunrise, BarChart2,
+          ChevronDown, ChevronRight
         } from 'https://esm.sh/lucide-react@0.292.0';
 
         // --- Constants & Config ---
@@ -215,28 +216,32 @@
               }}
               onDragLeave={() => dragHandlers.setDragOverItem(null)}
               onDrop={(e) => (item.isToday && !item.isArchived) && dragHandlers.onDropOnTodayItem(e, item.id)}
-              className={`group relative flex items-stretch mb-2 rounded-xl border-2 transition-all overflow-hidden shadow-sm
-                ${!item.isArchived ? 'task-card-grabbable' : ''}
+              className={`group relative flex items-stretch rounded-xl border-2 transition-all overflow-hidden shadow-sm
+                ${!item.isArchived ? 'task-card-grabbable mb-2' : ''}
                 ${isDragTarget ? 'task-card-drag-target' : 'task-card-drag-none'}
                 ${isCritical ? 'task-card-critical' : (isImportant ? 'task-card-important' : 'task-card-default')}
                 ${isFinished ? 'task-card-finished' : ''}
               `}
               style={isFinished ? {
-                backgroundColor: '#f8fafc', borderColor: '#e2e8f0', color: '#94a3b8', minHeight: `${Math.max(4, item.weight * 3)}rem`
+                backgroundColor: '#f8fafc', borderColor: '#e2e8f0', color: '#94a3b8', minHeight: item.isArchived ? '4.5rem' : `${Math.max(4, item.weight * 3)}rem`
               } : {
                 backgroundColor: `hsl(${item.hue}, 80%, 98%)`,
                 borderColor: isCritical ? '#f43f5e' : (isImportant ? '#f59e0b' : `hsl(${item.hue}, 40%, 80%)`),
-                color: `hsl(${item.hue}, 90%, 15%)`, minHeight: `${Math.max(4, item.weight * 3)}rem`
+                color: `hsl(${item.hue}, 90%, 15%)`, minHeight: item.isArchived ? '4.5rem' : `${Math.max(4, item.weight * 3)}rem`
               }}
             >
               {/* Grab Handle */}
-              <div className="flex flex-col gap-5 items-center justify-center w-10 shrink-0" style={isFinished ? { backgroundColor: '#cbd5e1', color: 'white' } : { backgroundColor: `hsl(${item.hue}, 70%, 50%)`, color: 'white' }}>
-                <button onClick={() => actions.moveOrder(item.id, 'up')} disabled={index === 0} className="btn-action-dark"><ArrowUp size={21} /></button>
-                <button onClick={() => actions.moveOrder(item.id, 'down')} disabled={index === todayItemsLength - 1} className="btn-action-dark"><ArrowDown size={21} /></button>              
+              <div className={`flex flex-col gap-5 items-center justify-center shrink-0 ${item.isArchived ? 'w-2' : 'w-10'}`} style={isFinished ? { backgroundColor: '#cbd5e1', color: 'white' } : { backgroundColor: `hsl(${item.hue}, 70%, 50%)`, color: 'white' }}>
+                {!item.isArchived && (
+                  <>
+                    <button onClick={() => actions.moveOrder(item.id, 'up')} disabled={index === 0} className="btn-action-dark"><ArrowUp size={21} /></button>
+                    <button onClick={() => actions.moveOrder(item.id, 'down')} disabled={index === todayItemsLength - 1} className="btn-action-dark"><ArrowDown size={21} /></button>              
+                  </>
+                )}
               </div>
               
               {/* Content */}
-              <div className="flex-1 min-w-0 py-3 pl-3 pr-2 flex flex-col justify-between">
+              <div className={`flex-1 min-w-0 flex flex-col justify-between ${item.isArchived ? 'py-2 pl-3 pr-2' : 'py-3 pl-3 pr-2'}`}>
                 <div className="flex items-center gap-2">
                   {isCritical && <AlertTriangle size={14} className="text-rose-600 shrink-0" />}
                   {isImportant && <AlertCircle size={14} className="text-amber-600 shrink-0" />}
@@ -247,6 +252,9 @@
                     <span className="badge bg-black/5">{bucketName}</span>
                   )}
                   <span className="badge bg-black/5">{item.size}</span>
+                  {item.isArchived && item.archivedDate && (
+                    <span className="badge bg-black/5">{new Date(item.archivedDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                  )}
                   {!isFinished && (
                     <>
                       <button onClick={() => actions.togglePriority(item.id, PRIORITIES.IMPORTANT)} className={isImportant ? 'btn-alert-amber-active' : 'btn-alert-amber-inactive'} title="Toggle Important"><AlertCircle size={21} /></button>
@@ -376,24 +384,168 @@
         };
 
         const ArchiveView = ({ items, buckets, dragState, dragHandlers, actions }) => {
-          const archivedItems = items.filter(i => i.isArchived);
+          const [collapsedSections, setCollapsedSections] = useState({});
+          const [timeFilter, setTimeFilter] = useState('week');
+
+          const toggleSection = (id) => {
+            setCollapsedSections(prev => ({ ...prev, [id]: !prev[id] }));
+          };
           
+          const cutoffDate = useMemo(() => {
+            const date = new Date();
+            if (timeFilter === 'week') date.setDate(date.getDate() - 7);
+            else if (timeFilter === 'month') date.setMonth(date.getMonth() - 1);
+            else if (timeFilter === 'year') date.setFullYear(date.getFullYear() - 1);
+            else return new Date(0); // 'all'
+            return date;
+          }, [timeFilter]);
+
+          const allArchivedItems = items.filter(i => i.isArchived);
+          const archivedItems = allArchivedItems.filter(i => {
+            if (!i.archivedDate) return timeFilter === 'all'; // Old data without dates only shows in 'all'
+            return new Date(i.archivedDate) >= cutoffDate;
+          });
+          
+          if (allArchivedItems.length === 0) {
+            return (
+              <div className="bg-slate-900 rounded-2xl p-6 border border-slate-700 min-h-full flex flex-col items-center justify-center gap-4 text-slate-500 italic pb-20">
+                <CheckCircle2 size={48} className="opacity-20" />
+                <p className="text-center">No items in archive yet.<br/>Complete items in "Today" and archive them to see your progress.</p>
+              </div>
+            );
+          }
+
+          // Calculate summary and groupings
+          const bucketMap = buckets.reduce((acc, b) => { acc[b.id] = b; return acc; }, {});
+          const grouped = {};
+          let orphanedWeight = 0;
+          let totalWeight = 0;
+
+          archivedItems.forEach(item => {
+            totalWeight += item.weight;
+            const bId = item.bucketId;
+            if (bucketMap[bId]) {
+              if (!grouped[bId]) grouped[bId] = [];
+              grouped[bId].push(item);
+            } else {
+              if (!grouped['orphaned']) grouped['orphaned'] = [];
+              grouped['orphaned'].push(item);
+              orphanedWeight += item.weight;
+            }
+          });
+
+          // Sort summary by highest completed weight
+          let summaryStats = buckets
+            .map(b => {
+              const weightSum = (grouped[b.id] || []).reduce((sum, item) => sum + item.weight, 0);
+              return { ...b, weight: weightSum };
+            })
+            .filter(b => b.weight > 0);
+
+          if (orphanedWeight > 0) {
+            summaryStats.push({ id: 'orphaned', name: 'Deleted Buckets', hue: 0, weight: orphanedWeight });
+          }
+          
+          summaryStats.sort((a, b) => b.weight - a.weight); 
+
+          // Find max value to base 100% width on
+          const maxWeight = summaryStats.length > 0 ? summaryStats[0].weight : 1;
+
           return (
-            <div className="bg-slate-900 rounded-2xl p-6 border border-slate-700 min-h-full">
-              {archivedItems.length === 0 ? (
-                <div className="text-center text-slate-500 italic py-10 flex flex-col items-center gap-4">
-                  <CheckCircle2 size={48} className="opacity-20" /><p>No items in archive yet.<br/>Complete items in "Today" and archive them.</p>
-                </div>
-              ) : (
-                <div className="max-w-2xl mx-auto">
-                  {archivedItems.slice().reverse().map((item, index) => (
-                    <TaskCard 
-                      key={item.id} item={item} index={index} 
-                      buckets={buckets} todayItemsLength={0} 
-                      dragState={dragState} dragHandlers={dragHandlers} actions={actions} 
-                    />
+            <div className="bg-slate-900 rounded-2xl p-3 border border-slate-700 min-h-full">
+              {/* Filter Controls */}
+              <div className="flex justify-between items-center mb-6 border-b border-slate-700/50 pb-4">
+                <h2 className="text-lg font-bold text-slate-200">Archive</h2>
+                <div className="flex bg-slate-800 rounded-lg p-1 border border-slate-700">
+                  {['week', 'month', 'year', 'all'].map(f => (
+                    <button 
+                      key={f}
+                      onClick={() => setTimeFilter(f)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors capitalize ${timeFilter === f ? 'bg-slate-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-300 hover:bg-slate-700/50'}`}
+                    >
+                      {f}
+                    </button>
                   ))}
                 </div>
+              </div>
+
+              {archivedItems.length === 0 ? (
+                 <div className="flex flex-col items-center justify-center py-20 text-slate-500 italic">
+                    <p>No archived tasks in the selected time period.</p>
+                 </div>
+              ) : (
+                <>
+                  {/* Summary Dashboard Header */}
+                  <div className="mb-8 p-5 bg-slate-800/50 rounded-xl border border-slate-700/50 shadow-inner">
+                    <div className="flex justify-between items-end mb-6">
+                      <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                        <BarChart2 size={16} /> Summary
+                      </h3>
+                      <div className="flex items-center gap-2 bg-emerald-900/30 px-3 py-1.5 rounded-lg border border-emerald-800/50 shadow-sm">
+                          <span className="text-emerald-200/80 font-medium text-xs uppercase tracking-wider">Total</span>
+                          <span className="text-emerald-100 font-bold text-sm">{totalWeight}</span>
+                      </div>
+                    </div>
+                    
+                    <div className="space-y-4">
+                      {summaryStats.map(stat => {
+                        const widthPercent = Math.max(1, (stat.weight / maxWeight) * 100);
+                        return (
+                          <div key={stat.id} className="relative w-full group">
+                            <div className="flex justify-between text-xs mb-1.5">
+                              <span className="text-slate-200 font-medium">{stat.name}</span>
+                              <span className="text-slate-400 font-semibold">{stat.weight} pts</span>
+                            </div>
+                            <div className="w-full bg-slate-700/50 rounded-full h-2.5 overflow-hidden flex">
+                              <div 
+                                className="h-full rounded-full transition-all duration-700 ease-out" 
+                                style={{ 
+                                  width: `${widthPercent}%`, 
+                                  backgroundColor: stat.id === 'orphaned' ? '#64748b' : `hsl(${stat.hue}, 70%, 50%)`
+                                }}
+                              ></div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Grouped Lists */}
+                  <div className="w-full space-y-8">
+                    {summaryStats.map(stat => {
+                      const isCollapsed = collapsedSections[stat.id];
+                      return (
+                        <div key={`group-${stat.id}`}>
+                          <div 
+                            className="flex items-center gap-3 mb-4 opacity-90 cursor-pointer hover:opacity-100 transition-opacity"
+                            onClick={() => toggleSection(stat.id)}
+                          >
+                            {isCollapsed ? <ChevronRight size={18} className="text-slate-400" /> : <ChevronDown size={18} className="text-slate-400" />}
+                            <div className="h-px bg-slate-700 flex-1"></div>
+                            <h4 className="text-slate-300 font-semibold text-sm uppercase tracking-wider flex items-center gap-2 shrink-0">
+                               <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: stat.id === 'orphaned' ? '#64748b' : `hsl(${stat.hue}, 70%, 50%)` }}></div>
+                               {stat.name}
+                            </h4>
+                            <div className="h-px bg-slate-700 flex-1"></div>
+                          </div>
+                          
+                          {!isCollapsed && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                              {grouped[stat.id].slice().reverse().map((item, index) => (
+                                <TaskCard 
+                                  key={item.id} item={item} index={index} 
+                                  buckets={buckets} todayItemsLength={0} 
+                                  dragState={dragState} dragHandlers={dragHandlers} actions={actions} 
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
               )}
             </div>
           );
@@ -587,7 +739,8 @@
           };
 
           const handleArchiveCompleted = () => {
-            setItems(prev => prev.map(item => (item.isToday && item.isCompleted) ? { ...item, isToday: false, isArchived: true } : item));
+            const now = new Date().toISOString();
+            setItems(prev => prev.map(item => (item.isToday && item.isCompleted) ? { ...item, isToday: false, isArchived: true, archivedDate: now } : item));
           };
 
           const dragHandlers = {
@@ -677,7 +830,7 @@
                 </div>
 
                 {/* Right Panel Content */}
-                <div className="flex-1 overflow-y-auto p-6">
+                <div className="flex-1 overflow-y-auto p-4">
                   {rightTab === 'buckets' ? (
                     <>
                       {addingBucket && (
