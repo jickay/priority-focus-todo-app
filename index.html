@@ -85,7 +85,7 @@
             .task-card-default { @apply border-slate-200; }
             .task-card-finished { @apply opacity-70 grayscale; }
 
-            .task-title { @apply font-semibold truncate; }
+            .task-title { @apply font-semibold line-clamp-4; }
             .task-title-finished { @apply line-through; }
 
             /* Action Button States */
@@ -242,7 +242,7 @@
               
               {/* Content */}
               <div className={`flex-1 min-w-0 flex flex-col justify-between ${item.isArchived ? 'py-2 pl-3 pr-2' : 'py-3 pl-3 pr-2'}`}>
-                <div className="flex items-center gap-2">
+                <div className="flex text-wrap items-center gap-2">
                   {isCritical && <AlertTriangle size={14} className="text-rose-600 shrink-0" />}
                   {isImportant && <AlertCircle size={14} className="text-amber-600 shrink-0" />}
                   <span className={`task-title ${isFinished ? 'task-title-finished' : ''}`}>{item.title}</span>
